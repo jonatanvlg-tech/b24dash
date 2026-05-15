@@ -1,0 +1,14 @@
+const express=require('express'),cors=require('cors'),axios=require('axios'),path=require('path');
+const app=express(),PORT=process.env.PORT||3000;
+const VIBE_API_KEY=process.env.VIBE_API_KEY||'vibe_api_WSkoK304agNygj638hKRCv7es1c6aJ4L_20031a';
+const VIBE_BASE_URL='https://vibecode.bitrix24.tech/v1';
+const vibeApi=axios.create({baseURL:VIBE_BASE_URL,headers:{'Authorization':`Bearer ${VIBE_API_KEY}`,'Content-Type':'application/json'}});
+app.use(cors());app.use(express.json());app.use(express.static('public'));
+app.get('/api/deals',async(req,res)=>{try{const r=await vibeApi.get(`/deals?limit=${req.query.limit||100}&select=id,title,stageId,opportunity,currencyId,dateCreate,dateModify,closedate,companyId,contactId,assignedById`);res.json(r.data);}catch(e){res.status(500).json({success:false,error:e.message});}});
+app.get('/api/statuses',async(req,res)=>{try{const r=await vibeApi.get('/statuses?entityType=DEAL');res.json(r.data);}catch(e){res.status(500).json({success:false,error:e.message});}});
+app.get('/api/activities',async(req,res)=>{try{const r=await vibeApi.get(`/activities?limit=${req.query.limit||200}&select=id,ownerId,ownerTypeId,typeId,subject,description,completed,status,startTime,endTime,direction`);res.json(r.data);}catch(e){res.status(500).json({success:false,error:e.message});}});
+app.get('/api/users',async(req,res)=>{try{const r=await vibeApi.get('/users?limit=100');res.json(r.data);}catch(e){res.status(500).json({success:false,error:e.message});}});
+app.get('/api/stage-history',async(req,res)=>{try{let url=`/stage-history?entityType=${req.query.entityType||'deal'}`;if(req.query.ownerId)url+=`&ownerId=${req.query.ownerId}`;const r=await vibeApi.get(url);res.json(r.data);}catch(e){res.status(500).json({success:false,error:e.message});}});
+app.get('/health',(req,res)=>{res.json({status:'ok',timestamp:new Date().toISOString()});});
+app.get('/',(req,res)=>{res.sendFile(path.join(__dirname,'public','index.html'));});
+app.listen(PORT,'0.0.0.0',()=>{console.log(`CRM Dashboard on port ${PORT}`);});

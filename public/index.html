@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRM Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f7fa;color:#333}
+.header{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;padding:20px 30px}
+.header h1{font-size:24px;font-weight:600}
+.header p{opacity:.9;margin-top:5px;font-size:14px}
+.container{max-width:1400px;margin:0 auto;padding:20px}
+.metrics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px;margin-bottom:25px}
+.metric-card{background:white;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.metric-card .label{font-size:12px;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.metric-card .value{font-size:28px;font-weight:700;color:#333}
+.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(450px,1fr));gap:20px;margin-bottom:25px}
+.chart-card{background:white;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.chart-card h3{font-size:16px;font-weight:600;margin-bottom:15px;color:#444}
+.chart-container{position:relative;height:300px}
+.comm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:15px;margin-bottom:25px}
+.comm-card{background:white;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.comm-card h4{font-size:14px;color:#888;margin-bottom:10px}
+.comm-card .big-num{font-size:32px;font-weight:700;color:#667eea}
+.deals-section{background:white;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.deals-section h3{font-size:16px;font-weight:600;margin-bottom:15px;color:#444}
+.filters{display:flex;gap:10px;margin-bottom:15px;flex-wrap:wrap}
+.filters select,.filters input{padding:8px 12px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;background:white}
+.filters button{padding:8px 16px;background:#667eea;color:white;border:none;border-radius:8px;cursor:pointer;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;padding:12px;background:#f9fafb;font-weight:600;color:#666;border-bottom:2px solid #e5e7eb}
+td{padding:12px;border-bottom:1px solid #f3f4f6}
+tr:hover{background:#f9fafb}
+.stage-badge{display:inline-block;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:500}
+.stage-new{background:#dbeafe;color:#1e40af}
+.stage-work{background:#fef3c7;color:#92400e}
+.stage-won{background:#d1fae5;color:#065f46}
+.stage-lost{background:#fee2e2;color:#991b1b}
+.loading{text-align:center;padding:40px;color:#888}
+.error{background:#fee2e2;color:#991b1b;padding:15px;border-radius:8px;margin:10px 0}
+</style>
+</head>
+<body>
+<div class="header"><h1>📊 CRM Dashboard</h1><p>Аналитика сделок, звонков и диалогов</p></div>
+<div class="container">
+<div class="metrics-grid" id="metrics">
+<div class="metric-card"><div class="label">Всего сделок</div><div class="value" id="totalDeals">—</div></div>
+<div class="metric-card"><div class="label">Сумма в работе</div><div class="value" id="totalAmount">—</div></div>
+<div class="metric-card"><div class="label">Успешных сделок</div><div class="value" id="wonDeals">—</div></div>
+<div class="metric-card"><div class="label">Средний срок</div><div class="value" id="avgDuration">—</div></div>
+</div>
+<div class="comm-grid" id="communications">
+<div class="comm-card"><h4>📞 Звонки</h4><div class="big-num" id="totalCalls">—</div><div class="detail">Всего звонков по сделкам</div></div>
+<div class="comm-card"><h4>💬 Диалоги</h4><div class="big-num" id="totalChats">—</div><div class="detail">Активных чатов</div></div>
+<div class="comm-card"><h4>⏱️ Среднее время</h4><div class="big-num" id="avgCallTime">—</div><div class="detail">Минут на звонок</div></div>
+</div>
+<div class="charts-grid">
+<div class="chart-card"><h3>🎯 Воронка продаж</h3><div class="chart-container"><canvas id="funnelChart"></canvas></div></div>
+<div class="chart-card"><h3>📈 Сделки по сумме</h3><div class="chart-container"><canvas id="amountChart"></canvas></div></div>
+</div>
+<div class="charts-grid">
+<div class="chart-card"><h3>📞 Активности</h3><div class="chart-container"><canvas id="activitiesChart"></canvas></div></div>
+<div class="chart-card"><h3>⏱️ Сроки по стадиям</h3><div class="chart-container"><canvas id="durationChart"></canvas></div></div>
+</div>
+<div class="deals-section">
+<h3>📋 Сделки</h3>
+<div class="filters">
+<select id="stageFilter"><option value="">Все стадии</option></select>
+<input type="text" id="searchFilter" placeholder="Поиск по названию...">
+<button onclick="loadAllData()">🔄 Обновить</button>
+</div>
+<div id="dealsTable"><div class="loading">Загрузка...</div></div>
+</div>
+</div>
+<script>
+let deals=[],stages={},activities=[],stageHistory=[];
+async function loadAllData(){
+try{
+const[dealsRes,statusesRes,activitiesRes]=await Promise.all([fetch('/api/deals?limit=500'),fetch('/api/statuses'),fetch('/api/activities?limit=500')]);
+const dealsData=await dealsRes.json(),statusesData=await statusesRes.json(),activitiesData=await activitiesRes.json();
+if(dealsData.success)deals=dealsData.data||[];
+if(statusesData.success)(statusesData.data||[]).forEach(s=>{stages[s.statusId]={name:s.name,color:s.color}});
+if(activitiesData.success)activities=activitiesData.data||[];
+await loadStageHistory();
+updateMetrics();updateCommunications();
+renderFunnelChart();renderAmountChart();renderActivitiesChart();renderDurationChart();
+renderDealsTable();updateStageFilter();
+}catch(e){console.error(e);document.getElementById('dealsTable').innerHTML='<div class="error">Ошибка загрузки</div>';}
+}
+async function loadStageHistory(){
+const promises=deals.slice(0,50).map(d=>fetch(`/api/stage-history?entityType=deal&ownerId=${d.id}`).then(r=>r.json()));
+const results=await Promise.all(promises);
+stageHistory=results.filter(r=>r.success).flatMap(r=>r.data||[]);
+}
+function updateMetrics(){
+document.getElementById('totalDeals').textContent=deals.length;
+const totalAmount=deals.reduce((sum,d)=>sum+(parseFloat(d.opportunity)||0),0);
+document.getElementById('totalAmount').textContent=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(totalAmount);
+const won=deals.filter(d=>d.stageId&&(d.stageId.includes('WON')||d.stageId.includes('won')));
+document.getElementById('wonDeals').textContent=won.length;
+const avgDays=calculateAvgDuration();
+document.getElementById('avgDuration').textContent=avgDays>0?`${avgDays} дн.`:'—';
+}
+function calculateAvgDuration(){
+if(!stageHistory.length)return 0;
+const byDeal={};
+stageHistory.forEach(h=>{if(!byDeal[h.ownerId])byDeal[h.ownerId]=[];byDeal[h.ownerId].push(h)});
+let totalDays=0,count=0;
+Object.values(byDeal).forEach(history=>{
+if(history.length>=2){
+const sorted=history.sort((a,b)=>new Date(a.createdTime)-new Date(b.createdTime));
+const days=Math.round((new Date(sorted[sorted.length-1].createdTime)-new Date(sorted[0].createdTime))/(1000*60*60*24));
+if(days>0&&days<<365){totalDays+=days;count++;}
+}
+});
+return count>0?Math.round(totalDays/count):0;
+}
+function updateCommunications(){
+const calls=activities.filter(a=>a.typeId==='2'||a.typeId===2);
+document.getElementById('totalCalls').textContent=calls.length;
+const callTimes=calls.map(c=>{if(c.startTime&&c.endTime)return(new Date(c.endTime)-new Date(c.startTime))/(1000*60);return 0}).filter(t=>t>0);
+const avgTime=callTimes.length>0?Math.round(callTimes.reduce((a,b)=>a+b,0)/callTimes.length):0;
+document.getElementById('avgCallTime').textContent=`${avgTime} мин`;
+document.getElementById('totalChats').textContent=new Set(activities.map(a=>a.ownerId)).size;
+}
+function renderFunnelChart(){
+const stageCounts={};
+deals.forEach(d=>{const stage=d.stageId||'UNKNOWN';stageCounts[stage]=(stageCounts[stage]||0)+1});
+new Chart(document.getElementById('funnelChart'),{
+type:'bar',
+data:{labels:Object.keys(stageCounts).map(s=>stages[s]?.name||s),datasets:[{label:'Количество',data:Object.values(stageCounts),backgroundColor:Object.keys(stageCounts).map(s=>stages[s]?.color||'#667eea'),borderRadius:6}]},
+options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1}}}}
+});
+}
+function renderAmountChart(){
+const sorted=[...deals].sort((a,b)=>(b.opportunity||0)-(a.opportunity||0)).slice(0,10);
+new Chart(document.getElementById('amountChart'),{
+type:'bar',
+data:{labels:sorted.map(d=>d.title?.substring(0,20)||'Без названия'),datasets:[{label:'Сумма',data:sorted.map(d=>d.opportunity||0),backgroundColor:'#764ba2',borderRadius:6}]},
+options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+});
+}
+function renderActivitiesChart(){
+const days={};
+const today=new Date();
+for(let i=13;i>=0;i--){const d=new Date(today);d.setDate(d.getDate()-i);days[d.toISOString().split('T')[0]]=0;}
+activities.forEach(a=>{if(a.startTime){const date=a.startTime.split('T')[0];if(days[date]!==undefined)days[date]++}});
+new Chart(document.getElementById('activitiesChart'),{
+type:'line',
+data:{labels:Object.keys(days).map(d=>d.slice(5)),datasets:[{label:'Активности',data:Object.values(days),borderColor:'#667eea',backgroundColor:'rgba(102,126,234,.1)',fill:true,tension:.4}]},
+options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+});
+}
+function renderDurationChart(){
+const byDeal={};
+stageHistory.forEach(h=>{if(!byDeal[h.ownerId])byDeal[h.ownerId]=[];byDeal[h.ownerId].push(h)});
+const stageDurations={};
+Object.values(byDeal).forEach(history=>{
+if(history.length>=2){
+const sorted=history.sort((a,b)=>new Date(a.createdTime)-new Date(b.createdTime));
+for(let i=0;i<sorted.length-1;i++){
+const stage=sorted[i].stageId;
+const days=Math.round((new Date(sorted[i+1].createdTime)-new Date(sorted[i].createdTime))/(1000*60*60*24));
+if(!stageDurations[stage])stageDurations[stage]=[];
+stageDurations[stage].push(days);
+}
+}
+});
+new Chart(document.getElementById('durationChart'),{
+type:'bar',
+data:{labels:Object.keys(stageDurations).map(s=>stages[s]?.name||s),datasets:[{label:'Средний срок (дней)',data:Object.values(stageDurations).map(d=>Math.round(d.reduce((a,b)=>a+b,0)/d.length)),backgroundColor:'#f59e0b',borderRadius:6}]},
+options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+});
+}
+function renderDealsTable(){
+const stageFilter=document.getElementById('stageFilter').value;
+const searchFilter=document.getElementById('searchFilter').value.toLowerCase();
+let filtered=deals.filter(d=>{if(stageFilter&&d.stageId!==stageFilter)return false;if(searchFilter&&!d.title?.toLowerCase().includes(searchFilter))return false;return true});
+const html=`<table><thead><tr><th>ID</th><th>Название</th><th>Стадия</th><th>Сумма</th><th>Дата создания</th><th>Ответственный</th></tr></thead><tbody>${filtered.map(d=>{
+const stageClass=d.stageId?.includes('WON')?'stage-won':d.stageId?.includes('LOST')?'stage-lost':d.stageId?.includes('NEW')?'stage-new':'stage-work';
+return `<tr><td>${d.id}</td><td>${d.title||'Без названия'}</td><td><span class="stage-badge ${stageClass}">${stages[d.stageId]?.name||d.stageId||'—'}</span></td><td>${new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(d.opportunity||0)}</td><td>${d.dateCreate?new Date(d.dateCreate).toLocaleDateString('ru-RU'):'—'}</td><td>${d.assignedById||'—'}</td></tr>`;
+}).join('')}</tbody></table><p style="margin-top:15px;color:#888;font-size:13px;">Показано ${filtered.length} из ${deals.length}</p>`;
+document.getElementById('dealsTable').innerHTML=html;
+}
+function updateStageFilter(){
+const select=document.getElementById('stageFilter');
+while(select.options.length>1)select.remove(1);
+[...new Set(deals.map(d=>d.stageId))].filter(Boolean).forEach(stage=>{const opt=document.createElement('option');opt.value=stage;opt.textContent=stages[stage]?.name||stage;select.appendChild(opt)});
+select.addEventListener('change',renderDealsTable);
+document.getElementById('searchFilter').addEventListener('input',renderDealsTable);
+}
+document.addEventListener('DOMContentLoaded',loadAllData);
+</script>
+</body>
+</html>
